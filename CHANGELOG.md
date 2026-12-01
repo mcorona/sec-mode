@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
-## [1.0.0]
+## [1.0.0] - 2026-12-01
 
 ### Added
 
@@ -15,3 +15,4 @@ All notable changes to this project are documented in this file. The format foll
 - Automated tests for the installer, run in CI together with shellcheck.
 - Test protocol (T1 to T8), an intentionally vulnerable lab fixture, and the field-test case study.
 - Claude Code plugin marketplace, so the skill installs with `/plugin install sec-mode@mcorona-sec-mode`.
+- Recommended `CLAUDE.md` rules, including an always-on rule for untrusted content.
