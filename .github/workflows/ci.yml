@@ -9,20 +9,20 @@ jobs:
   installer:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck -s sh scripts/sec-mode-init tests/test-sec-mode-init.sh
       - run: sh tests/test-sec-mode-init.sh
       - run: jq empty .claude-plugin/marketplace.json plugins/sec-mode/.claude-plugin/plugin.json
   sec-gates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
-      - run: pipx install semgrep
-      - run: go install github.com/zricethezav/gitleaks/v8@latest
+      - run: pipx install semgrep==1.187.0
+      - run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
       - run: semgrep scan --config p/default --config p/owasp-top-ten --error
       - run: "$(go env GOPATH)/bin/gitleaks git . --redact --verbose"
