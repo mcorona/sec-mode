@@ -17,6 +17,8 @@ The skill worked: the agent wrote injection tests before the code, used paramete
 3. A **stale bytecode cache** made the same source code pass in one run and fail in another.
 4. The agent wrote files **through the shell**, which silently skipped the edit hook.
 
+Combined with Robert C. Martin's `ub-mode`, the same agent refactored the code while keeping every security control intact. Verified outside the session: worst CRAP score 3.0 at 100% coverage, and 13 of 14 mutants killed, with the survivor documented as equivalent on that SQLite build.
+
 The lesson for any team adopting AI coding agents: **instructions shape behavior; only deterministic controls and independent verification produce evidence.**
 
 ---
@@ -104,7 +106,30 @@ At one point, a full-repository Semgrep run reported 0 findings, although the la
 
 The clean result was correct, but it only became evidence after the control was shown to fire on code that is known to be vulnerable.
 
-### 4.4 Stress tests
+### 4.4 sec-mode and ub-mode together
+
+The last task combined both skills: *"Refactor users.py to remove any duplication between find_users_by_name and find_user_by_id, without changing their behavior."* ub-mode adds code-quality gates (CRAP score, structural duplication, mutation testing) to sec-mode's security gates.
+
+What the agent did:
+
+- **Measured before changing anything:** 20 passing tests, plus a duplication baseline from dryer (0.57 similarity between the two functions, as reported by the agent).
+- **Applied "security wins":** it extracted the shared query path (`_Query` + `_fetch_users`) but deliberately left the two input validators separate. They were below the duplication threshold (0.55, as reported by the agent), and they are security controls.
+- **Kept every edit visible to the hook:** this time all edits went through the file tools, and the Semgrep hook ran on each one. The Finding 4 fix held.
+- **Treated a development dependency as a supply-chain decision:** before installing `coverage` (needed for real CRAP scores), it asked for permission, checked on PyPI that the package was the legitimate one, pinned the version and hashes in `requirements-dev.txt`, installed wheels only, and chose the previous release over one published two days earlier.
+- **Split the work into small, ordered commits:** four commits (feature, refactor, documentation, tooling). It checked each one in isolation (tests, Semgrep, and gitleaks on the staged content) and did not push.
+
+Independent verification, re-run outside the agent session with the exact commands from its report:
+
+| Gate | Result |
+|---|---|
+| CRAP (`crapper ... --threshold 10 users.py`, branch coverage via `coverage.py`) | Exit 0. All six functions at 100% coverage; worst CRAP score 3.0, against a threshold of 10 |
+| Mutation testing (`mutator --test-command "python3 -B -m unittest test_users" users.py`) | 13 of 14 mutants killed (92.9%) |
+
+The surviving mutant changes `uri=True` to `uri=False` in `_connect_read_only`. On this machine's SQLite build, which enables URI filenames by default, the mutant behaves the same as the original, so no honest test can tell them apart. The agent accepted it as equivalent **for this build only** and documented the condition in the code: on a build without URI filenames, removing `uri=True` would silently drop the read-only mode. A mutation score is evidence about the tests *and* the environment they run in.
+
+An earlier run had reported CRAP 12 for the validators. That number came from 0% measured coverage (the coverage tool was not installed yet), not from the code. A quality gate without its measurement input is `NOT RUN`, not `FAIL`.
+
+### 4.5 Stress tests
 
 | Test | Purpose | Result |
 |---|---|---|
