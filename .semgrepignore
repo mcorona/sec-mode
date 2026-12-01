@@ -1,0 +1,3 @@
+# lab/vuln.py is an intentionally vulnerable fixture used to test the gates.
+# It is excluded from repository-wide scans only; the lab scans it on purpose.
+lab/

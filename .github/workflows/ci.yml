@@ -1,0 +1,28 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -s sh scripts/sec-mode-init tests/test-sec-mode-init.sh
+      - run: sh tests/test-sec-mode-init.sh
+      - run: jq empty .claude-plugin/marketplace.json plugins/sec-mode/.claude-plugin/plugin.json
+  sec-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: pipx install semgrep
+      - run: go install github.com/zricethezav/gitleaks/v8@latest
+      - run: semgrep scan --config p/default --config p/owasp-top-ten --error
+      - run: "$(go env GOPATH)/bin/gitleaks git . --redact --verbose"

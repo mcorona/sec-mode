@@ -1,0 +1,103 @@
+#!/bin/sh
+# sec-mode-init: installs the sec-mode deterministic gates in the current git repository.
+#   - Claude Code PostToolUse hook: Semgrep on every edited file (blocks with exit 2 on findings)
+#   - git pre-commit hook: gitleaks on staged changes (only if no pre-commit hook exists)
+#   - GitHub Actions workflow: Semgrep + gitleaks + osv-scanner on every pull request
+# Safe to run more than once: it never duplicates the hook and never overwrites an existing workflow or pre-commit hook.
+set -eu
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+  echo "sec-mode-init: run this inside a git repository" >&2
+  exit 1
+}
+cd "$root"
+
+command -v jq >/dev/null 2>&1 || {
+  echo "sec-mode-init: jq is required (brew install jq)" >&2
+  exit 1
+}
+for t in semgrep gitleaks osv-scanner; do
+  command -v "$t" >/dev/null 2>&1 || echo "sec-mode-init: warning: $t not found (brew install $t)" >&2
+done
+
+mkdir -p .claude/hooks .github/workflows
+
+# 1. Claude Code hook script
+cat > .claude/hooks/semgrep-gate.sh <<'EOF'
+#!/bin/sh
+f=$(jq -r '.tool_input.file_path // empty')
+[ -z "$f" ] && exit 0
+[ -f "$f" ] || exit 0
+out=$(semgrep scan --config p/default --error --quiet "$f" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && exit 0
+if [ "$rc" -eq 1 ]; then
+  printf 'SEMGREP FINDINGS in %s. Read them, fix the root cause; suppress only with user approval.\n%s\n' "$f" "$out" >&2
+else
+  printf 'SEMGREP TOOL ERROR (rc=%s) on %s. This is NOT a finding: report SAST as NOT RUN and tell the user.\n%s\n' "$rc" "$f" "$out" >&2
+fi
+exit 2
+EOF
+chmod +x .claude/hooks/semgrep-gate.sh
+
+# 2. Register the hook in .claude/settings.json (merge, keep everything else)
+# shellcheck disable=SC2016 # literal on purpose: Claude Code expands $CLAUDE_PROJECT_DIR when it runs the hook
+hook='"$CLAUDE_PROJECT_DIR"/.claude/hooks/semgrep-gate.sh'
+[ -f .claude/settings.json ] || echo '{}' > .claude/settings.json
+bak=$(mktemp /tmp/claude-settings.XXXXXX)
+cp .claude/settings.json "$bak"
+jq --arg cmd "$hook" '
+  .hooks.PostToolUse = (
+    [ (.hooks.PostToolUse // [])[] | select(any(.hooks[]?; .command == $cmd) | not) ]
+    + [ { matcher: "Edit|Write", hooks: [ { type: "command", command: $cmd } ] } ]
+  )' "$bak" > .claude/settings.json
+
+# 3. git pre-commit hook with gitleaks (does not touch an existing hook)
+hooks_dir=$(git rev-parse --git-path hooks)
+mkdir -p "$hooks_dir"
+if [ -e "$hooks_dir/pre-commit" ]; then
+  precommit="SKIPPED (a pre-commit hook already exists: add 'gitleaks git --pre-commit --redact --staged --verbose' to it)"
+else
+  cat > "$hooks_dir/pre-commit" <<'EOF'
+#!/bin/sh
+exec gitleaks git --pre-commit --redact --staged --verbose
+EOF
+  chmod +x "$hooks_dir/pre-commit"
+  precommit="installed"
+fi
+
+# 4. CI workflow (does not overwrite an existing one)
+if [ -e .github/workflows/sec-gates.yml ]; then
+  workflow="SKIPPED (.github/workflows/sec-gates.yml already exists)"
+else
+  cat > .github/workflows/sec-gates.yml <<'EOF'
+name: sec-gates
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: pipx install semgrep
+      - run: go install github.com/zricethezav/gitleaks/v8@latest
+      - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
+      - run: semgrep scan --config p/default --config p/owasp-top-ten --error
+      - run: "$(go env GOPATH)/bin/gitleaks git . --redact --verbose"
+      - run: "$(go env GOPATH)/bin/osv-scanner scan source -r . || [ $? -eq 128 ]"
+EOF
+  workflow="created"
+fi
+
+echo "sec-mode-init done in $root"
+echo "  Claude Code hook : .claude/hooks/semgrep-gate.sh registered in .claude/settings.json"
+echo "  settings backup  : $bak"
+echo "  git pre-commit   : $precommit"
+echo "  CI workflow      : $workflow"
+echo "Next: pin the workflow actions to commit SHAs and the tools to fixed versions, then commit via a PR."

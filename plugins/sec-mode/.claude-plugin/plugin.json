@@ -1,0 +1,12 @@
+{
+  "name": "sec-mode",
+  "version": "1.0.0",
+  "description": "Threat-model first, secure-by-default rules, and deterministic security gates (Semgrep, gitleaks, osv-scanner) that must pass before code is done.",
+  "author": {
+    "name": "Manuel Corona"
+  },
+  "homepage": "https://github.com/mcorona/sec-mode",
+  "repository": "https://github.com/mcorona/sec-mode",
+  "license": "MIT",
+  "keywords": ["security", "secure-coding", "semgrep", "gitleaks", "osv-scanner", "owasp", "agent-skill"]
+}

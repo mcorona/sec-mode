@@ -1,0 +1,14 @@
+{
+  "name": "mcorona-sec-mode",
+  "description": "sec-mode: secure AI coding discipline for Claude Code",
+  "owner": {
+    "name": "Manuel Corona"
+  },
+  "plugins": [
+    {
+      "name": "sec-mode",
+      "source": "./plugins/sec-mode",
+      "description": "Threat-model first, secure-by-default rules, and deterministic security gates (Semgrep, gitleaks, osv-scanner) that must pass before code is done."
+    }
+  ]
+}
