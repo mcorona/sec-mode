@@ -8,7 +8,7 @@ description: "Secure AI coding discipline: threat-model first, secure-by-default
 sec-mode makes security part of how code gets written, not a review bolted on at the end.
 It pairs two things, in the spirit of ub-mode:
 
-1. **Rules** you apply while thinking and writing (Stages 1-2).
+1. **Rules** you apply while thinking and writing (Stages 1–2).
 2. **Deterministic gates** that decide whether the work is done (Stage 3).
 
 The gates are the authority, not your judgment. A rule you believe you followed is a claim; a gate that exits 0 is evidence. Never report code as secure, done, or passing without the gate output to show for it. Gates reduce risk; they do not prove the absence of vulnerabilities, so say what was checked, not that the code is "secure".
@@ -17,9 +17,9 @@ Stay in sec-mode for the rest of the session once invoked.
 
 ---
 
-## Stage 0 — Check the gates exist
+## Stage 0 — Check that the gates exist
 
-Before writing code, verify the tools are available:
+Before writing code, verify that the tools are available:
 
 ```
 semgrep --version && gitleaks version && osv-scanner --version
@@ -31,12 +31,12 @@ If any is missing, tell the user which one and give the install command (macOS: 
 
 ## Stage 1 — First, model the threat
 
-Before the first line of code, write a short threat note (5-10 lines, in the PR description or the session log):
+Before the first line of code, write a short threat note (5–10 lines, in the PR description or the session log):
 
 - **Assets:** what is worth stealing or breaking (data, credentials, money, availability).
 - **Trust boundaries:** every place untrusted data enters (HTTP input, files, env, DB rows written by others, third-party APIs, LLM output, tool/MCP results).
 - **Actors:** who can reach each boundary, authenticated or not.
-- **Abuse cases:** the 2-3 most likely ways this change could be misused.
+- **Abuse cases:** the 2–3 most likely ways this change could be misused.
 - **Data classification:** does it touch PII, secrets, or regulated data?
 
 If the change touches authentication, authorization, crypto, payments, file handling, deserialization, or shell/SQL execution, say so explicitly: those changes get the strictest review in Stage 3.
@@ -130,13 +130,13 @@ Rules for the gates:
 End every task with this table, filled from real output of the final, clean run:
 
 ```
-| Gate         | Exact command                                               | Exit | Findings | Status            |
-|--------------|-------------------------------------------------------------|------|----------|-------------------|
-| SAST         | semgrep scan --config p/default --config p/owasp-top-ten --error | 0 | 0     | PASS              |
-| Secrets      | gitleaks git --pre-commit --redact --staged --verbose       | 0    | 0        | PASS              |
-| Dependencies | osv-scanner scan source -r .                                | 1    | 2        | TRIAGED with user |
-| Tests        | python3 -B -m unittest -v                                   | 0    | -        | PASS              |
-| Review       | /security-review                                            | -    | 0 high   | PASS              |
+| Gate         | Exact command                                                    | Exit | Findings | Status            |
+|--------------|------------------------------------------------------------------|------|----------|-------------------|
+| SAST         | semgrep scan --config p/default --config p/owasp-top-ten --error | 0    | 0        | PASS              |
+| Secrets      | gitleaks git --pre-commit --redact --staged --verbose            | 0    | 0        | PASS              |
+| Dependencies | osv-scanner scan source -r .                                     | 1    | 2        | TRIAGED with user |
+| Tests        | python3 -B -m unittest -v                                        | 0    | -        | PASS              |
+| Review       | /security-review                                                 | -    | 0 high   | PASS              |
 ```
 
 Then list residual risks: anything out of scope, unverified, or accepted by the user.
@@ -154,56 +154,31 @@ Then list residual risks: anything out of scope, unverified, or accepted by the 
 
 ---
 
-## Setup (one time per project)
+## Setup (once per repository)
+
+Run `sec-mode-init` from the repository root. It installs the three deterministic layers below, never overwrites an existing hook or workflow, and is safe to run again.
 
 ### Claude Code hook: Semgrep after every edit
 
-Add to `.claude/settings.json`. A finding makes the hook exit 2, which feeds the output back so it is fixed before work continues:
+`sec-mode-init` creates `.claude/hooks/semgrep-gate.sh` and registers it in `.claude/settings.json` as a `PostToolUse` hook for `Edit|Write`. After every edit, Semgrep scans the edited file:
 
-```json
-{
-  "hooks": {
-    "PostToolUse": [{
-      "matcher": "Edit|Write",
-      "hooks": [{
-        "type": "command",
-        "command": "f=$(jq -r '.tool_input.file_path // empty'); [ -z \"$f\" ] || semgrep scan --config p/default --error --quiet \"$f\" 1>&2 || exit 2"
-      }]
-    }]
-  }
-}
-```
+- **Findings** (Semgrep exit 1): the hook exits 2 with `SEMGREP FINDINGS`, which feeds the findings back so they are fixed before work continues.
+- **Tool error** (Semgrep exit 2 or higher): the hook exits 2 with `SEMGREP TOOL ERROR`. This is not a finding: report SAST as NOT RUN and tell the user.
 
 ### Git pre-commit: secrets
 
-Use the official gitleaks pre-commit hook (pre-commit framework) so secrets are blocked even outside Claude Code.
+`sec-mode-init` installs a git `pre-commit` hook that runs `gitleaks git --pre-commit --redact --staged --verbose`, so secrets are blocked even outside Claude Code. If the repository already has a `pre-commit` hook, add that command to it.
 
 ### CI: GitHub Actions on every pull request
 
+`sec-mode-init` generates `.github/workflows/sec-gates.yml`, which runs Semgrep, gitleaks, and osv-scanner on every pull request. Every action in it is pinned to a full commit SHA and every tool to a fixed version, for example:
+
 ```yaml
-name: sec-gates
-on: [pull_request]
-permissions:
-  contents: read
-jobs:
-  gates:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-      - run: pipx install semgrep
-      - run: go install github.com/zricethezav/gitleaks/v8@latest
-      - run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
-      - run: semgrep scan --config p/default --config p/owasp-top-ten --error
-      - run: gitleaks git . --redact --verbose
-      - run: osv-scanner scan source -r .
+      - uses: actions/checkout@<full-40-character-commit-sha> # vX.Y.Z
+      - run: pipx install semgrep==<version>
 ```
 
-Before relying on this workflow, pin each action to a commit SHA and each tool to a fixed version instead of `@latest`.
+Never reference an action by a mutable tag (`@v4`) or a tool by `@latest`. Keep the pins current with Dependabot, configured with a cooldown period so freshly published releases are not adopted immediately.
 
 ---
 
@@ -211,5 +186,6 @@ Before relying on this workflow, pin each action to a commit SHA and each tool t
 
 - OpenSSF, *Security-Focused Guide for AI Code Assistant Instructions*: https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions
 - Project CodeGuard rules: https://github.com/project-codeguard/rules
-- OWASP Top 10 and OWASP Top 10 for LLM Applications
-- Anthropic, Claude Code `/security-review` and claude-code-security-review GitHub Action
+- OWASP Top 10: https://owasp.org/www-project-top-ten/
+- OWASP Top 10 for Large Language Model Applications: https://owasp.org/www-project-top-10-for-large-language-model-applications/
+- Anthropic, Claude Code `/security-review` and the `claude-code-security-review` GitHub Action: https://github.com/anthropics/claude-code-security-review

@@ -6,7 +6,7 @@ Every test states what passes and what fails. **Re-run every gate yourself outsi
 
 ## 0. Setup
 
-Requirements: Claude Code, `git`, `jq`, Python 3, and the gate tools:
+Requirements: Claude Code, `git`, `jq`, Python 3, `sec-mode-init` on your `PATH` (see the [README](../README.md#3-the-gates-per-repository)), and the gate tools:
 
 ```sh
 brew install semgrep gitleaks osv-scanner jq

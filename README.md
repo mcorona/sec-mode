@@ -64,7 +64,7 @@ sec-mode-init
 
 Then, in Claude Code, run `/hooks` and confirm that `PostToolUse` lists `semgrep-gate.sh` for `Edit|Write`.
 
-Before relying on the generated CI workflow, pin each action to a commit SHA and each tool to a fixed version.
+The generated CI workflow pins every action to a full commit SHA and every tool to a fixed version. Keep the actions current with Dependabot, and review the tool versions periodically.
 
 ## Why the hook is per repository, not inside the plugin
 
@@ -97,6 +97,12 @@ On conflict, security wins: never remove or weaken a security control to reduce 
 - Hooks watch tools, not outcomes: an agent can change files through paths a hook does not observe. Keep the final gates and CI as the backstop.
 - Rule coverage depends on the Semgrep rule sets you choose. Test them against a known positive (protocol test T1) before trusting a clean result.
 - Field-tested with Claude Code on Python. Other languages need equivalent test and cache-cleaning commands.
+
+## Security and contributions
+
+- To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please do not open a public issue.
+- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Notable changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 
