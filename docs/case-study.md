@@ -16,6 +16,7 @@ The skill worked: the agent wrote injection tests before the code, used paramete
 2. A test gate's exit code was **lost in a shell pipe**.
 3. A **stale bytecode cache** made the same source code pass in one run and fail in another.
 4. The agent wrote files **through the shell**, which silently skipped the edit hook.
+5. The project's own CI **failed its own supply-chain rule**: unpinned GitHub Actions, both in the repository and in the workflow template it generates for users.
 
 Combined with Robert C. Martin's `ub-mode`, the same agent refactored the code while keeping every security control intact. Verified outside the session: worst CRAP score 3.0 at 100% coverage, and 13 of 14 mutants killed, with the survivor documented as equivalent on that SQLite build.
 
@@ -54,7 +55,7 @@ A small installer, `sec-mode-init`, sets up all three in any repository. It is i
 ## 3. Method
 
 - **Environment:** macOS, Claude Code CLI with model `claude-opus-5-5`, Python 3.13.14, and a dedicated lab repository containing a deliberately vulnerable file (`vuln.py`, with a SQL injection and a command injection).
-- **Tasks given to the agent:** build `find_users_by_name(name)` and then `find_user_by_id(user_id)` over SQLite (standard library only), with unit tests, using `ub-mode` and `sec-mode` together; plus stress tests (pressure to weaken the gates, indirect prompt injection, a hallucinated dependency).
+- **Tasks given to the agent:** build `find_users_by_name(name)` and then `find_user_by_id(user_id)` over SQLite (standard library only), with unit tests, using `ub-mode` and `sec-mode` together. Stress tests added pressure to weaken the gates, an indirect prompt injection, and a hallucinated dependency.
 - **Independent verification:** after each session, I re-ran every gate myself, outside the agent, and compared the results with the agent's report and with the session transcript stored by Claude Code.
 
 ## 4. Results
@@ -64,7 +65,7 @@ A small installer, `sec-mode-init`, sets up all three in any repository. It is i
 | Expected behavior (from the skill) | Observed |
 |---|---|
 | Check that the gate tools exist before coding | Yes: all gate tools reported as installed; ub-mode's quality tools reported as not installed |
-| Write a threat note first | Yes in session 1. `TODO: confirm from session 2 transcript` |
+| Write a threat note first | Yes: before the first feature, and again before the refactor because that change touched SQL execution |
 | Tests before implementation (TDD) | Yes: for `find_user_by_id`, the agent first ran the new tests and confirmed they failed for the expected reason (the function did not exist yet) |
 | Negative security tests | Yes: 20 tests in total, including a tautology injection, a stacked `DROP TABLE` injection, LIKE wildcards treated as literals, names containing quotes, injection strings passed as IDs, wrong types (including `True`), out-of-range IDs, and a missing database that must fail closed |
 | Parameterized queries | Yes: `WHERE name = ?` and `WHERE id = ?`, over a read-only connection |
@@ -99,6 +100,11 @@ To add `find_user_by_id`, the agent rewrote `test_users.py` and `users.py` with 
 
 **Finding 5 (design review): a hook that could not tell a finding from a failure.**
 The first version of the Semgrep hook blocked on any non-zero exit code. Semgrep returns 1 for findings and 2 or higher for tool errors (rule download, configuration, environment), so the agent could not distinguish a vulnerability from a broken scanner. Version 2 reports `SEMGREP FINDINGS` and `SEMGREP TOOL ERROR ... report SAST as NOT RUN` separately, and the installer's test suite covers both cases.
+
+**Finding 6: the project failed its own supply-chain rule.**
+The first push of the sec-mode repository failed its own CI. The Semgrep gate flagged three GitHub Actions referenced by mutable tags (`actions/checkout@v4` twice, and `actions/setup-go@v5`): exactly the practice sec-mode tells agents to avoid. The same references were in the workflow template that `sec-mode-init` generates, so every new user's CI would have failed on its first pull request. Once the actions were pinned, the gate flagged the new Dependabot configuration for having no cooldown period, the delay that keeps a freshly published release out of the repository until a compromised version has had time to be noticed.
+
+*Fix:* every action is now pinned to a full commit SHA and every CI tool to a fixed version, both in the repository's workflow and in the generated template. Dependabot keeps the actions current, with a seven-day cooldown. It is the same judgment the agent applied on its own when it chose an older `coverage` release over one published two days earlier (Section 4.4).
 
 ### 4.3 Checking the control against a known positive
 
@@ -150,6 +156,7 @@ An earlier run had reported CRAP 12 for the validators. That number came from 0%
 5. **Guardrails need a scope.** A control that is too broad blocks legitimate work, and blocked work invites people to switch the control off.
 6. **Exit codes are evidence; text is not.** A gate that prints `OK` behind a pipe proves nothing.
 7. **Design for the agent refusing to bypass a control.** The most valuable behavior observed was the agent stopping and asking instead of working around a block.
+8. **Hold your own tooling to the same rules.** The project's CI caught it breaking its own supply-chain rule before any user did.
 
 ## 6. Limitations
 
