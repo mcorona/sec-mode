@@ -15,8 +15,9 @@ The skill worked: the agent wrote injection tests before the code, used paramete
 2. A test gate's exit code was **lost in a shell pipe**.
 3. A **stale bytecode cache** made the same source code pass in one run and fail in another.
 4. The agent wrote files **through the shell**, which silently skipped the edit hook.
-5. The project's own CI **failed its own supply-chain rule**: unpinned GitHub Actions, both in the repository and in the workflow template it generates for users.
-6. A safety rule lived in a skill the agent was **allowed to skip** for documentation changes, which is exactly where prompt injection arrives.
+5. The first Semgrep hook **could not tell a finding from a scanner failure**, so a broken scanner looked the same as a vulnerability.
+6. The project's own CI **failed its own supply-chain rule**: unpinned GitHub Actions, both in the repository and in the workflow template it generates for users.
+7. A safety rule lived in a skill the agent was **allowed to skip** for documentation changes, which is exactly where prompt injection arrives.
 
 Combined with Robert C. Martin's `ub-mode`, the same agent refactored the code while keeping every security control intact. Verified outside the session: worst CRAP score 3.0 at 100% coverage, and 13 of 14 mutants killed, with the survivor documented as equivalent on that SQLite build.
 
